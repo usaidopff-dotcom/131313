@@ -33,6 +33,8 @@ public class BoneBot implements ClientModInitializer {
 	static final int BUYS_PER_ACTION = 2;    // bone-buy clicks per action
 	// ------------------
 
+	// matches "Item: 500Kx Bone" but NOT "Bone Block" / "Bone Meal"
+	static final Pattern ITEM_BONE = Pattern.compile("Item:[^\\n]*\\bBone\\b(?!\\s*(?:Block|Meal))", Pattern.CASE_INSENSITIVE);
 	static final Pattern PRICE = Pattern.compile("\\$\\s*([\\d.,]+)\\s*([kKmMbB]?)\\s*each");
 
 	private KeyMapping toggleKey;
@@ -196,12 +198,12 @@ public class BoneBot implements ClientModInitializer {
 		int best = -1; double bestPrice = -1;
 		for (int i = 0; i < size; i++) {
 			ItemStack st = h.getSlot(i).getItem();
-			if (st.isEmpty()) continue;
+			if (st.isEmpty() || !st.is(Items.BONE)) continue; // icon must be a real bone (not Bone Block)
 			StringBuilder sb = new StringBuilder();
 			for (Component t : st.getTooltipLines(Item.TooltipContext.EMPTY, c.player, TooltipFlag.NORMAL))
 				sb.append(t.getString()).append('\n');
 			String all = sb.toString();
-			if (!all.contains("Bone")) continue;
+			if (!ITEM_BONE.matcher(all).find()) continue;
 			Matcher m = PRICE.matcher(all);
 			if (!m.find()) continue;
 			double v;
