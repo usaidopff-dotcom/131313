@@ -11,7 +11,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -65,7 +65,7 @@ public class BoneBot implements ClientModInitializer {
 
 		LocalPlayer p = c.player;
 
-		if (c.screen instanceof ContainerScreen screen) {
+		if (c.gui.screen() instanceof ContainerScreen screen) {
 			noScreenTicks = 0;
 			String title = screen.getTitle().getString();
 			AbstractContainerMenu h = screen.getMenu();
@@ -75,13 +75,13 @@ public class BoneBot implements ClientModInitializer {
 				if (inventoryFull(p)) { stuckWithBones = true; p.closeContainer(); delay = ACTION_DELAY; return; }
 				int s = findByItem(h, containerSize, Items.BONE);
 				if (s >= 0) for (int i = 0; i < BUYS_PER_ACTION; i++)
-					c.gameMode.handleInventoryMouseClick(h.containerId, s, 0, ClickType.PICKUP, p);
+					c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
 				delay = ACTION_DELAY;
 			} else if (title.contains("Deliver Items")) {
 				int moved = 0;
 				for (int i = containerSize; i < h.slots.size() && moved < 3; i++) {
 					if (h.getSlot(i).getItem().is(Items.BONE)) {
-						c.gameMode.handleInventoryMouseClick(h.containerId, i, 0, ClickType.QUICK_MOVE, p);
+						c.gameMode.handleContainerInput(h.containerId, i, 0, ContainerInput.QUICK_MOVE, p);
 						moved++;
 					}
 				}
@@ -89,12 +89,12 @@ public class BoneBot implements ClientModInitializer {
 				delay = ACTION_DELAY;
 			} else if (title.contains("Confirm Delivery")) {
 				int s = findByName(h, containerSize, "confirm");
-				if (s >= 0) c.gameMode.handleInventoryMouseClick(h.containerId, s, 0, ClickType.PICKUP, p);
+				if (s >= 0) c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
 				delay = ACTION_DELAY * 2;
 			} else if (title.contains("Orders")) {
 				int s = findGoodOrder(c, h, containerSize);
 				if (s >= 0) {
-					c.gameMode.handleInventoryMouseClick(h.containerId, s, 0, ClickType.PICKUP, p);
+					c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
 					delay = ACTION_DELAY * 2;
 				} else {
 					p.closeContainer();
@@ -102,14 +102,14 @@ public class BoneBot implements ClientModInitializer {
 				}
 			} else if (title.contains("Shop")) {
 				int s = findByName(h, containerSize, "mob drops");
-				if (s >= 0) c.gameMode.handleInventoryMouseClick(h.containerId, s, 0, ClickType.PICKUP, p);
+				if (s >= 0) c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
 				delay = ACTION_DELAY * 2;
 			}
 			return;
 		}
 
 		// no GUI open: decide what to do next
-		if (c.screen != null) return;
+		if (c.gui.screen() != null) return;
 		if (++noScreenTicks < ACTION_DELAY) return;
 		noScreenTicks = 0;
 		if (inventoryFull(p) || (stuckWithBones && countBones(p) > 0)) {
