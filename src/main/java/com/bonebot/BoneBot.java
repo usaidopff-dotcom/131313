@@ -40,6 +40,7 @@ public class BoneBot implements ClientModInitializer {
 	private int delay = 0;
 	private int noScreenTicks = 0;
 	private boolean stuckWithBones = false;
+	private int pageHops = 0;
 
 	@Override
 	public void onInitializeClient() {
@@ -71,12 +72,25 @@ public class BoneBot implements ClientModInitializer {
 			AbstractContainerMenu h = screen.getMenu();
 			int containerSize = h.slots.size() - 36; // minus player inventory (27 + 9)
 
-			if (title.contains("Mob Drops")) {
-				if (inventoryFull(p)) { stuckWithBones = true; p.closeContainer(); delay = ACTION_DELAY; return; }
+			boolean buyScreen = title.contains("Buy stacks") || title.contains("Buying") || title.contains("Mob Drops");
+			if (buyScreen && inventoryFull(p)) {
+				stuckWithBones = true; p.closeContainer(); delay = ACTION_DELAY; return;
+			}
+			if (title.contains("Buy stacks")) {
+				// pick the biggest "Buy N stacks" option (video: "Buy 36 stacks")
+				int s = findBiggestStackOption(h, containerSize);
+				if (s >= 0) c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
+				delay = ACTION_DELAY * 2;
+			} else if (title.contains("Buying")) {
+				// the chest icon next to the bone opens the "Buy stacks" menu
+				int s = findByItem(h, containerSize, Items.CHEST);
+				if (s < 0) s = findByName(h, containerSize, "stack");
+				if (s >= 0) c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
+				delay = ACTION_DELAY * 2;
+			} else if (title.contains("Mob Drops")) {
 				int s = findByItem(h, containerSize, Items.BONE);
-				if (s >= 0) for (int i = 0; i < BUYS_PER_ACTION; i++)
-					c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
-				delay = ACTION_DELAY;
+				if (s >= 0) c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
+				delay = ACTION_DELAY * 2;
 			} else if (title.contains("Deliver Items")) {
 				int moved = 0;
 				for (int i = containerSize; i < h.slots.size() && moved < 3; i++) {
@@ -94,11 +108,26 @@ public class BoneBot implements ClientModInitializer {
 			} else if (title.contains("Orders")) {
 				int s = findGoodOrder(c, h, containerSize);
 				if (s >= 0) {
+					pageHops = 0;
 					c.gameMode.handleContainerInput(h.containerId, s, 0, ContainerInput.PICKUP, p);
 					delay = ACTION_DELAY * 2;
 				} else {
-					p.closeContainer();
-					delay = RETRY_DELAY;
+					int nx = (pageHops < 3) ? findByName(h, containerSize, "next") : -1;
+					if (nx >= 0) {
+						pageHops++;
+						c.gameMode.handleContainerInput(h.containerId, nx, 0, ContainerInput.PICKUP, p);
+						delay = ACTION_DELAY * 3;
+					} else {
+						pageHops = 0;
+						int rf = findByName(h, containerSize, "refresh");
+						if (rf >= 0) {
+							c.gameMode.handleContainerInput(h.containerId, rf, 0, ContainerInput.PICKUP, p);
+							delay = RETRY_DELAY / 2;
+						} else {
+							p.closeContainer();
+							delay = RETRY_DELAY;
+						}
+					}
 				}
 			} else if (title.contains("Shop")) {
 				int s = findByName(h, containerSize, "mob drops");
@@ -113,7 +142,7 @@ public class BoneBot implements ClientModInitializer {
 		if (++noScreenTicks < ACTION_DELAY) return;
 		noScreenTicks = 0;
 		if (inventoryFull(p) || (stuckWithBones && countBones(p) > 0)) {
-			p.connection.sendCommand("orders");
+			p.connection.sendCommand("orders bone");
 		} else {
 			p.connection.sendCommand("shop");
 		}
@@ -131,6 +160,22 @@ public class BoneBot implements ClientModInitializer {
 			if (st.is(Items.BONE)) n += st.getCount();
 		}
 		return n;
+	}
+
+	/** Finds the "Buy N stacks" slot with the largest N. */
+	private int findBiggestStackOption(AbstractContainerMenu h, int size) {
+		Pattern pt = Pattern.compile("(\\d+)\\s*stack", Pattern.CASE_INSENSITIVE);
+		int best = -1, bestN = -1;
+		for (int i = 0; i < size; i++) {
+			ItemStack st = h.getSlot(i).getItem();
+			if (st.isEmpty()) continue;
+			Matcher m = pt.matcher(st.getHoverName().getString());
+			if (m.find()) {
+				int n = Integer.parseInt(m.group(1));
+				if (n > bestN) { bestN = n; best = i; }
+			}
+		}
+		return best;
 	}
 
 	private int findByItem(AbstractContainerMenu h, int size, Item item) {
