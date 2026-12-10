@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "bonebot",
+  "version": "1.0.0",
+  "name": "BoneBot",
+  "description": "Auto buy bones from /shop and deliver only to $150+ orders.",
+  "environment": "client",
+  "entrypoints": { "client": ["com.bonebot.BoneBot"] },
+  "depends": { "fabricloader": ">=0.19.0", "minecraft": "26.2", "java": ">=25", "fabric-api": "*" }
+}
