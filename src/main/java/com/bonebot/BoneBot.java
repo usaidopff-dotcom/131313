@@ -39,8 +39,9 @@ public class BoneBot implements ClientModInitializer {
 	static final double MAX_PRICE = 400;     // highest price per bone we accept
 	static final String SEARCH_TEXT = "bone";
 	static final int ACTION_DELAY = 1;       // ticks between GUI clicks (20 ticks = 1 sec) - lower = faster
-	static final int COMMAND_GAP = 10;       // ticks to wait for the menu to open after a command
-	static final int RETRY_DELAY = 30;       // wait when no matching order is found
+	static final int SIGN_WAIT = 14;         // ticks to wait after typing in the sign, for the results menu to open
+	static final int COMMAND_GAP = 6;        // ticks to wait for the menu to open after a command
+	static final int RETRY_DELAY = 20;       // wait when no matching order is found
 	// ------------------
 
 	// matches "Item: 500Kx Bone" but NOT "Bone Block" / "Bone Meal"
@@ -55,6 +56,7 @@ public class BoneBot implements ClientModInitializer {
 	private int pageHops = 0;
 	private int anvilStage = 0;
 	private boolean warned = false;
+	private int idleTicks = 0;
 
 	@Override
 	public void onInitializeClient() {
@@ -86,6 +88,7 @@ public class BoneBot implements ClientModInitializer {
 		Screen cur = c.gui.screen();
 
 		if (cur instanceof ContainerScreen screen) {
+			idleTicks = 0;
 			String title = screen.getTitle().getString();
 			AbstractContainerMenu h = screen.getMenu();
 			int containerSize = h.slots.size() - 36; // minus player inventory (27 + 9)
@@ -172,6 +175,9 @@ public class BoneBot implements ClientModInitializer {
 		if (cur != null && !(cur instanceof PauseScreen)) return;
 
 		// no GUI open: decide what to do next
+		// while a search is in progress, give the server time to open the results menu (do NOT restart with /orders)
+		if (searched && idleTicks++ < 40) return;
+		idleTicks = 0;
 		if (inventoryFull(p) || (stuckWithBones && countBones(p) > 0)) {
 			searched = false;
 			p.connection.sendCommand("orders");
@@ -191,8 +197,9 @@ public class BoneBot implements ClientModInitializer {
 		} catch (Throwable t) {
 			if (!warned) { say(c, "Could not type in the sign: " + t); warned = true; }
 		}
-		sign.onClose();
-		delay = ACTION_DELAY * 3;
+		sign.onClose();            // same as pressing "Done"
+		idleTicks = 0;
+		delay = SIGN_WAIT;
 	}
 
 	private void handleAnvil(Minecraft c, AnvilScreen anvil) {
@@ -208,7 +215,8 @@ public class BoneBot implements ClientModInitializer {
 			}
 			anvilStage = 0;
 			click(c, anvil.getMenu(), 2, ContainerInput.PICKUP); // result slot
-			delay = ACTION_DELAY * 3;
+			idleTicks = 0;
+			delay = SIGN_WAIT;
 		} catch (Throwable t) {
 			if (!warned) { say(c, "Could not type in the anvil: " + t); warned = true; }
 			c.player.closeContainer();
